@@ -26,5 +26,26 @@ public class XsollaAccelByteSdk : ModuleRules
                 "XsollaLogin"
             }
         );
+
+        PrivateDependencyModuleNames.AddRange(
+            new string[]
+            {
+                "HTTP",
+                "Json",
+                "Sockets",
+                "Networking"
+            }
+        );
+
+        // The Xsolla ID login flow needs a system browser and a loopback listener, so it is desktop only.
+        if (Target.Platform == UnrealTargetPlatform.Win64 || Target.Platform == UnrealTargetPlatform.Mac || Target.Platform == UnrealTargetPlatform.Linux)
+        {
+            PrivateDependencyModuleNames.Add("OpenSSL");
+            PrivateDefinitions.Add("XSOLLA_ID_LOOPBACK_SUPPORTED=1");
+        }
+        else
+        {
+            PrivateDefinitions.Add("XSOLLA_ID_LOOPBACK_SUPPORTED=0");
+        }
     }
 }

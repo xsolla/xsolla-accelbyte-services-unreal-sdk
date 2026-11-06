@@ -137,3 +137,31 @@ if (XsollaAuth.IsValid())
 Both also expose `LoginWithXsollaSilentAuth`, `LoginWithXsollaSessionTicket`, and `LoginWithXsollaAccessToken`, and take the same `OnLoginFailed`/`OnLoginCancelled` delegates as `LoginWithXsollaAccount` above. Each auth object allows one active login flow at a time; overlapping calls fail through `OnLoginFailed` with `xsolla-login-in-progress`, while retries after success, failure, or cancellation are allowed.
 
 Two things differ between the styles: OSS style populates `LocalUserNum`/`UserNetId` on `FXsollaAccelByteLoginResult` (it logs in through `IOnlineIdentityPtr`); SDK style doesn't, since it logs in directly via `ApiClient->GetUserApi()` and there's no OSS identity to source those from. And a `UWorld*` is needed either way for `LoginWithXsollaAccount`/`LoginWithXsollaSessionTicket`, since the login widget and session-ticket exchange come from the Xsolla Login plugin's own `UGameInstanceSubsystem`, independent of which AccelByte style you're using.
+
+### Xsolla ID
+
+Xsolla ID login needs the game namespace to use Xsolla ID in the AGS Admin Portal (**Identity & Access > Xsolla Authentication**), with the same Client ID as below. While Xsolla ID is active, AGS rejects Xsolla Login tokens for that namespace.
+
+Both styles expose two methods:
+
+- `LoginWithXsollaIdToken(IdToken, OnSuccess, OnFailed)` logs in to AGS with an Xsolla ID `id_token` that the game already has, for example from the Xsolla ID web SDK. It works on every platform.
+- `LoginWithXsollaId(OnSuccess, OnCancelled, OnFailed)` runs the whole login: it opens the system browser on the Xsolla ID login page, receives the authorization code on a loopback listener at `http://127.0.0.1:<port><path>`, exchanges it with PKCE, checks the `id_token`, and logs in to AGS. It works on Windows, Mac and Linux. The wrapper cannot detect a closed browser tab, so call `CancelXsollaIdLogin()` to stop a pending login; `OnCancelled` is then called.
+
+`FXsollaAccelByteLoginResult::XsollaIdToken` holds the `id_token`. After `LoginWithXsollaId`, `XsollaAccessToken`, `XsollaRefreshToken` and `XsollaTokenExpiresAt` hold the Xsolla ID tokens.
+
+Configure Xsolla ID in `Config/DefaultEngine.ini`:
+
+```ini
+[/Script/XsollaAccelByteSdk.XsollaAccelByteSettings]
+XsollaIdClientId=<XSOLLA_ID_CLIENT_ID>
+; Optional, defaults shown
+XsollaIdPlatformId=xsollaid
+XsollaIdIssuer=https://id.xsolla.com
+XsollaIdScope=openid
+XsollaIdRedirectHost=127.0.0.1
+XsollaIdRedirectPort=0
+XsollaIdRedirectPath=/callback
+XsollaIdLoginTimeoutSeconds=300
+```
+
+The redirect URI `http://<host>:<port><path>` must be registered for the Xsolla ID client. `XsollaIdRedirectPort=0` lets the OS pick a free port; use it only if the client accepts any loopback port, otherwise set the registered port. Keep `XsollaIdRedirectHost=127.0.0.1` as RFC 8252 recommends; set `localhost` only to match a redirect URI that is registered with `localhost`, for example during testing. The listener always binds `127.0.0.1`. Add `profile email` to `XsollaIdScope` to fill the AGS display name and email from the Xsolla ID account.

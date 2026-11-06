@@ -16,6 +16,8 @@
 
 DECLARE_LOG_CATEGORY_EXTERN(LogXsollaAccelByteAuth, Warning, All);
 
+class FXsollaIdAuthFlow;
+
 
 UCLASS(BlueprintType)
 class XSOLLAACCELBYTESDK_API UXsollaAccelByteAuth : public UObject
@@ -33,6 +35,15 @@ public:
 
     void LoginWithXsollaAccessToken(const FString& AccessToken, const FOnXsollaAccelByteLoginSuccess OnLoginSuccess = FOnXsollaAccelByteLoginSuccess(), const FOnXsollaAccelByteLoginFailed OnLoginFailed = FOnXsollaAccelByteLoginFailed());
 
+    /** Logs in to AGS with an Xsolla ID id_token that the game already has, for example from the Xsolla ID web SDK. */
+    void LoginWithXsollaIdToken(const FString& IdToken, const FOnXsollaAccelByteLoginSuccess OnLoginSuccess = FOnXsollaAccelByteLoginSuccess(), const FOnXsollaAccelByteLoginFailed OnLoginFailed = FOnXsollaAccelByteLoginFailed());
+
+    /** Logs in with Xsolla ID in the system browser (authorization code flow with PKCE), then logs in to AGS. Windows, Mac and Linux only. */
+    void LoginWithXsollaId(const FOnXsollaAccelByteLoginSuccess OnLoginSuccess = FOnXsollaAccelByteLoginSuccess(), const FOnXsollaAccelByteLoginCancelled OnLoginCancelled = FOnXsollaAccelByteLoginCancelled(), const FOnXsollaAccelByteLoginFailed OnLoginFailed = FOnXsollaAccelByteLoginFailed());
+
+    /** Stops a LoginWithXsollaId that waits for the browser and calls OnLoginCancelled. */
+    void CancelXsollaIdLogin();
+
 private:
     bool TryBeginLogin(const FOnXsollaAccelByteLoginFailed& OnLoginFailed);
 
@@ -46,6 +57,7 @@ private:
     FString AppId;
     FDelegateHandle SilentLoginCompleteDelegateHandle;
     FDelegateHandle AccelByteLoginCompleteDelegateHandle;
+    TSharedPtr<FXsollaIdAuthFlow, ESPMode::ThreadSafe> XsollaIdFlow;
     bool bLoginInProgress = false;
 
     FOnXsollaAccelByteLoginSuccess OnXsollaLoginSuccess;
@@ -67,6 +79,7 @@ private:
 
     void LoginToAccelByte(const FXsollaLoginData& LoginData);
     void LoginToAccelByteWithToken(const FString& AccessToken, TOptional<FXsollaLoginData> LoginData = TOptional<FXsollaLoginData>());
+    void LoginToAccelByteWithPlatformToken(const FString& PlatformId, const FString& PlatformToken, const FXsollaAccelByteLoginResult& LoginResult);
     void ClearLoginDelegates();
     void ClearSilentLoginDelegate(int32 LocalUserNum);
     void ClearAccelByteLoginDelegate(int32 LocalUserNum);
