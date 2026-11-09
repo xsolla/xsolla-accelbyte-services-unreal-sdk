@@ -47,13 +47,14 @@ namespace
     constexpr int32 MaxRequestBytes = 16 * 1024;
     // Allowance for a wrong clock on the player's machine. AGS IAM checks exp again with its own clock.
     constexpr int64 ExpiryLeewaySeconds = 300;
+    // The token request is not retried: the authorization code works only once (RFC 6749 section 4.1.2).
+    constexpr float TokenRequestTimeoutSeconds = 30.0f;
 
     const TCHAR* PlatformUnsupportedCode = TEXT("xsolla-id-platform-unsupported");
     const TCHAR* ConfigInvalidCode = TEXT("xsolla-id-config-invalid");
     const TCHAR* ListenerFailedCode = TEXT("xsolla-id-listener-failed");
     const TCHAR* BrowserFailedCode = TEXT("xsolla-id-browser-failed");
     const TCHAR* TimeoutCode = TEXT("xsolla-id-login-timeout");
-    const TCHAR* StateMismatchCode = TEXT("xsolla-id-state-mismatch");
     const TCHAR* AuthorizationFailedCode = TEXT("xsolla-id-authorization-failed");
     const TCHAR* TokenExchangeFailedCode = TEXT("xsolla-id-token-exchange-failed");
     const TCHAR* TokenInvalidCode = TEXT("xsolla-id-token-invalid");
@@ -171,6 +172,12 @@ void FXsollaIdAuthFlow::Start(const FXsollaIdConfig& InConfig, FOnSuccess InOnSu
     if (Config.ClientId.IsEmpty() || GetIssuer().IsEmpty())
     {
         Fail(ConfigInvalidCode, TEXT("Set XsollaIdClientId and XsollaIdIssuer in the Xsolla AccelByte SDK settings."));
+        return;
+    }
+    // The token request carries the PKCE code_verifier and returns the tokens, so it must not go over plain HTTP.
+    if (!GetIssuer().StartsWith(TEXT("https://"), ESearchCase::IgnoreCase))
+    {
+        Fail(ConfigInvalidCode, TEXT("XsollaIdIssuer must be an https:// URL."));
         return;
     }
     if (!Config.Scope.Contains(TEXT("openid")))
@@ -512,11 +519,12 @@ void FXsollaIdAuthFlow::HandleCallbackRequest(FPendingConnection& Connection, co
     const FString* Error = Params.Find(TEXT("error"));
     const FString* Code = Params.Find(TEXT("code"));
 
-    // Reject a callback that does not belong to this login before reading anything else (RFC 6749 section 10.12).
+    // Ignore a callback that does not belong to this login before reading anything else (RFC 6749 section 10.12),
+    // for example a tab left from an earlier attempt or a forged request. Keep waiting for the real callback.
     if (!ReturnedState || *ReturnedState != State)
     {
         SendHttpResponse(Connection.Socket, 400, TEXT("Bad Request"), FailurePage);
-        Fail(StateMismatchCode, TEXT("The login callback does not belong to this login request."));
+        UE_LOG(LogXsollaIdAuthFlow, Warning, TEXT("Ignored a login callback that does not belong to this login request."));
         return;
     }
 
@@ -562,6 +570,7 @@ void FXsollaIdAuthFlow::ExchangeCode(const FString& Code)
     TokenRequest->SetHeader(TEXT("Content-Type"), TEXT("application/x-www-form-urlencoded"));
     TokenRequest->SetHeader(TEXT("Accept"), TEXT("application/json"));
     TokenRequest->SetContentAsString(Body);
+    TokenRequest->SetTimeout(TokenRequestTimeoutSeconds);
     TokenRequest->OnProcessRequestComplete().BindSP(this, &FXsollaIdAuthFlow::HandleTokenResponse);
     if (!TokenRequest->ProcessRequest())
     {
