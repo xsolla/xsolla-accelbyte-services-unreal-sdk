@@ -39,9 +39,9 @@ public:
     UPROPERTY(Config, EditAnywhere, Category = "Xsolla ID")
     FString XsollaIdClientId;
 
-    /** Space-separated scopes. openid is required; add profile and email to fill the AGS display name and email. */
+    /** Space-separated scopes. openid is required for the id_token; profile and email give AGS the player's name, picture and email. */
     UPROPERTY(Config, EditAnywhere, Category = "Xsolla ID")
-    FString XsollaIdScope = TEXT("openid");
+    FString XsollaIdScope = TEXT("openid profile email");
 
     /**
      * Host of the redirect URI. Keep 127.0.0.1 (RFC 8252 section 8.3). Use localhost only to match a redirect URI that is
@@ -50,7 +50,10 @@ public:
     UPROPERTY(Config, EditAnywhere, Category = "Xsolla ID")
     FString XsollaIdRedirectHost = TEXT("127.0.0.1");
 
-    /** Loopback port for the redirect URI http://<host>:<port><path>. 0 lets the OS pick a free port. */
+    /**
+     * Loopback port for the redirect URI http://<host>:<port><path>. Set it to the port of the registered redirect URI:
+     * Xsolla ID matches the redirect URI exactly, port included. 0 lets the OS pick a free port.
+     */
     UPROPERTY(Config, EditAnywhere, Category = "Xsolla ID", meta = (ClampMin = "0", ClampMax = "65535"))
     int32 XsollaIdRedirectPort = 0;
 
