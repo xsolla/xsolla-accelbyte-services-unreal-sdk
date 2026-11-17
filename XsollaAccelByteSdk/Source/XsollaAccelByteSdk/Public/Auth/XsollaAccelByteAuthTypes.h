@@ -14,6 +14,7 @@ struct XSOLLAACCELBYTESDK_API FXsollaAccelByteLoginResult
     FString XsollaAccessToken;
     FString XsollaRefreshToken;
     int64 XsollaTokenExpiresAt = 0;
+    FString XsollaIdToken;
 };
 
 DECLARE_DELEGATE_OneParam(FOnXsollaAccelByteLoginSuccess, const FXsollaAccelByteLoginResult&);

@@ -127,6 +127,78 @@ void UXsollaAccelByteAuth::LoginWithXsollaAccessToken(const FString& AccessToken
     LoginToAccelByteWithToken(AccessToken);
 }
 
+void UXsollaAccelByteAuth::LoginWithXsollaIdToken(const FString& IdToken, const FOnXsollaAccelByteLoginSuccess OnLoginSuccess, const FOnXsollaAccelByteLoginFailed OnLoginFailed)
+{
+    if (!TryBeginLogin(OnLoginFailed))
+    {
+        return;
+    }
+
+    OnXsollaLoginSuccess = OnLoginSuccess;
+    OnXsollaLoginFailed = OnLoginFailed;
+
+    if (IdToken.IsEmpty())
+    {
+        HandleLoginFailed(XsollaAccelByteAuthUtils::XsollaIdTokenEmptyCode(), XsollaAccelByteAuthUtils::XsollaIdTokenEmptyDescription());
+        return;
+    }
+
+    FXsollaIdTokens Tokens;
+    Tokens.IdToken = IdToken;
+    LoginToAccelByteWithPlatformToken(XsollaAccelByteAuthUtils::GetConfiguredXsollaIdPlatformId(), IdToken, XsollaAccelByteAuthUtils::MakeXsollaIdLoginResult(Tokens));
+}
+
+void UXsollaAccelByteAuth::LoginWithXsollaId(const FOnXsollaAccelByteLoginSuccess OnLoginSuccess, const FOnXsollaAccelByteLoginCancelled OnLoginCancelled, const FOnXsollaAccelByteLoginFailed OnLoginFailed)
+{
+    if (!TryBeginLogin(OnLoginFailed))
+    {
+        return;
+    }
+
+    OnXsollaLoginSuccess = OnLoginSuccess;
+    OnXsollaLoginCancelled = OnLoginCancelled;
+    OnXsollaLoginFailed = OnLoginFailed;
+
+    // The local reference keeps the flow alive if Start fails synchronously and the callback resets XsollaIdFlow.
+    const TSharedRef<FXsollaIdAuthFlow, ESPMode::ThreadSafe> Flow = MakeShared<FXsollaIdAuthFlow, ESPMode::ThreadSafe>();
+    XsollaIdFlow = Flow;
+
+    TWeakObjectPtr<UXsollaAccelByteAuth> SelfWeak(this);
+    Flow->Start(XsollaAccelByteAuthUtils::GetConfiguredXsollaIdConfig()
+        , [SelfWeak](const FXsollaIdTokens& Tokens)
+        {
+            if (UXsollaAccelByteAuth* Self = SelfWeak.Get())
+            {
+                Self->XsollaIdFlow.Reset();
+                Self->LoginToAccelByteWithPlatformToken(XsollaAccelByteAuthUtils::GetConfiguredXsollaIdPlatformId(), Tokens.IdToken, XsollaAccelByteAuthUtils::MakeXsollaIdLoginResult(Tokens));
+            }
+        }
+        , [SelfWeak](const FString& Code, const FString& Description)
+        {
+            if (UXsollaAccelByteAuth* Self = SelfWeak.Get())
+            {
+                Self->XsollaIdFlow.Reset();
+                Self->HandleLoginFailed(Code, Description);
+            }
+        }
+        , [SelfWeak]()
+        {
+            if (UXsollaAccelByteAuth* Self = SelfWeak.Get())
+            {
+                Self->XsollaIdFlow.Reset();
+                Self->HandleLoginCancelled();
+            }
+        });
+}
+
+void UXsollaAccelByteAuth::CancelXsollaIdLogin()
+{
+    if (const TSharedPtr<FXsollaIdAuthFlow, ESPMode::ThreadSafe> Flow = XsollaIdFlow)
+    {
+        Flow->Cancel();
+    }
+}
+
 bool UXsollaAccelByteAuth::TryBeginLogin(const FOnXsollaAccelByteLoginFailed& OnLoginFailed)
 {
     if (bLoginInProgress)
@@ -176,7 +248,12 @@ void UXsollaAccelByteAuth::LoginToAccelByte(const FXsollaLoginData& LoginData)
 
 void UXsollaAccelByteAuth::LoginToAccelByteWithToken(const FString& AccessToken, TOptional<FXsollaLoginData> LoginData)
 {
-    if (AccessToken.IsEmpty())
+    LoginToAccelByteWithPlatformToken(XsollaAccelByteAuthUtils::GetConfiguredXsollaPlatformId(), AccessToken, XsollaAccelByteAuthUtils::MakeLoginResult(LoginData, AccessToken));
+}
+
+void UXsollaAccelByteAuth::LoginToAccelByteWithPlatformToken(const FString& PlatformId, const FString& PlatformToken, const FXsollaAccelByteLoginResult& LoginResult)
+{
+    if (PlatformToken.IsEmpty())
     {
         HandleLoginFailed(XsollaAccelByteAuthUtils::XsollaTokenEmptyCode(), XsollaAccelByteAuthUtils::XsollaTokenEmptyDescription());
         return;
@@ -196,25 +273,24 @@ void UXsollaAccelByteAuth::LoginToAccelByteWithToken(const FString& AccessToken,
         return;
     }
 
-    const FString PlatformId = XsollaAccelByteAuthUtils::GetConfiguredXsollaPlatformId();
     const bool bCreateHeadlessAccount = XsollaAccelByteAuthUtils::ShouldCreateHeadlessAccount();
 
-    const FOnlineAccountCredentialsAccelByte Credential(EAccelByteLoginType::OIDC, PlatformId, AccessToken, bCreateHeadlessAccount);
-    AccelByteLoginCompleteDelegateHandle = IdentityInterface->AddOnLoginCompleteDelegate_Handle(0, FOnLoginCompleteDelegate::CreateWeakLambda(this, [this, LoginData, AccessToken](int32 LocalUserNum, bool bWasSuccessful, const FUniqueNetId& UserId, const FString& Error)
+    const FOnlineAccountCredentialsAccelByte Credential(EAccelByteLoginType::OIDC, PlatformId, PlatformToken, bCreateHeadlessAccount);
+    AccelByteLoginCompleteDelegateHandle = IdentityInterface->AddOnLoginCompleteDelegate_Handle(0, FOnLoginCompleteDelegate::CreateWeakLambda(this, [this, LoginResult](int32 LocalUserNum, bool bWasSuccessful, const FUniqueNetId& UserId, const FString& Error)
     {
         UXsollaAccelByteAuth* SelfPtr = this;
-        const TOptional<FXsollaLoginData> LoginDataCopy = LoginData;
-        const FString AccessTokenCopy = AccessToken;
 
         SelfPtr->ClearAccelByteLoginDelegate(LocalUserNum);
 
         if (bWasSuccessful)
         {
-            const FXsollaAccelByteLoginResult LoginResult = XsollaAccelByteAuthUtils::MakeLoginResult(LoginDataCopy, AccessTokenCopy, LocalUserNum, UserId.AsShared());
+            FXsollaAccelByteLoginResult LoginResultCopy = LoginResult;
+            LoginResultCopy.LocalUserNum = LocalUserNum;
+            LoginResultCopy.UserNetId = UserId.AsShared();
 
             const FOnXsollaAccelByteLoginSuccess LoginSuccess = SelfPtr->OnXsollaLoginSuccess;
             SelfPtr->ClearLoginDelegates();
-            LoginSuccess.ExecuteIfBound(LoginResult);
+            LoginSuccess.ExecuteIfBound(LoginResultCopy);
         }
         else
         {

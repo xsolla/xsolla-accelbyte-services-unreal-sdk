@@ -8,6 +8,7 @@
 #include "Interfaces/OnlineIdentityInterface.h"
 #include "Misc/Optional.h"
 #include "XsollaAccelByteSettings.h"
+#include "XsollaId/XsollaIdAuthFlow.h"
 #include "XsollaLoginTypes.h"
 
 namespace XsollaAccelByteAuthUtils
@@ -82,10 +83,42 @@ inline FString SilentAuthIdentityMissingDescription()
     return TEXT("Silent auth identity interface is not available.");
 }
 
+inline FString XsollaIdTokenEmptyCode()
+{
+    return TEXT("xsolla-id-token-empty");
+}
+
+inline FString XsollaIdTokenEmptyDescription()
+{
+    return TEXT("Xsolla ID id_token is empty.");
+}
+
 inline FString GetConfiguredXsollaPlatformId()
 {
     const UXsollaAccelByteSettings* Settings = GetDefault<UXsollaAccelByteSettings>();
     return Settings && !Settings->XsollaPlatformId.IsEmpty() ? Settings->XsollaPlatformId : TEXT("xsolla");
+}
+
+inline FString GetConfiguredXsollaIdPlatformId()
+{
+    const UXsollaAccelByteSettings* Settings = GetDefault<UXsollaAccelByteSettings>();
+    return Settings && !Settings->XsollaIdPlatformId.IsEmpty() ? Settings->XsollaIdPlatformId : TEXT("xsollaid");
+}
+
+inline FXsollaIdConfig GetConfiguredXsollaIdConfig()
+{
+    FXsollaIdConfig Config;
+    if (const UXsollaAccelByteSettings* Settings = GetDefault<UXsollaAccelByteSettings>())
+    {
+        Config.Issuer = Settings->XsollaIdIssuer;
+        Config.ClientId = Settings->XsollaIdClientId;
+        Config.Scope = Settings->XsollaIdScope;
+        Config.RedirectHost = Settings->XsollaIdRedirectHost;
+        Config.RedirectPort = Settings->XsollaIdRedirectPort;
+        Config.RedirectPath = Settings->XsollaIdRedirectPath;
+        Config.TimeoutSeconds = Settings->XsollaIdLoginTimeoutSeconds;
+    }
+    return Config;
 }
 
 inline bool ShouldCreateHeadlessAccount()
@@ -118,6 +151,16 @@ inline FXsollaAccelByteLoginResult MakeLoginResult(const TOptional<FXsollaLoginD
         LoginResult.XsollaAccessToken = AccessToken;
     }
 
+    return LoginResult;
+}
+
+inline FXsollaAccelByteLoginResult MakeXsollaIdLoginResult(const FXsollaIdTokens& Tokens)
+{
+    FXsollaAccelByteLoginResult LoginResult;
+    LoginResult.XsollaIdToken = Tokens.IdToken;
+    LoginResult.XsollaAccessToken = Tokens.AccessToken;
+    LoginResult.XsollaRefreshToken = Tokens.RefreshToken;
+    LoginResult.XsollaTokenExpiresAt = Tokens.ExpiresAt;
     return LoginResult;
 }
 }
