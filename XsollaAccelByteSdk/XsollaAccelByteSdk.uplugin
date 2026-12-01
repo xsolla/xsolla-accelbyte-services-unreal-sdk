@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
   "Version": 1,
-  "VersionName": "2026.29",
+  "VersionName": "2026.30",
   "FriendlyName": "Xsolla AccelByte SDK",
   "Description": "Xsolla auth extension for AccelByte Gaming Services",
   "Category": "Custom",
